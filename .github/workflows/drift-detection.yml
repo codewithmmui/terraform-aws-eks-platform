@@ -1,8 +1,6 @@
 name: Drift Detection
 
 on:
-  schedule:
-    - cron: "23 5 * * 1-5"
   workflow_dispatch:
     inputs:
       environment:
