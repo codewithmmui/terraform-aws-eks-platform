@@ -1,6 +1,7 @@
 name: Drift Detection
 
 on:
+  #checkov:skip=CKV_GHA_7:Manual dispatch takes an environment/confirmation input by design; the workflow itself is not user-controlled beyond that.
   workflow_dispatch:
     inputs:
       environment:

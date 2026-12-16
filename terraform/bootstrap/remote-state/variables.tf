@@ -14,7 +14,3 @@ variable "force_destroy" {
   type    = bool
   default = false
 }
-variable "github_role_arns" {
-  type    = list(string)
-  default = []
-}

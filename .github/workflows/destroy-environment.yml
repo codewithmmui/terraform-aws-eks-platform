@@ -1,5 +1,7 @@
 name: Destroy Environment
-on: { workflow_dispatch: { inputs: { environment: { type: choice, required: true, options: [dev, staging, prod] }, confirmation: { description: "Type DESTROY-<ENV> (for example DESTROY-dev)", required: true, type: string } } } }
+on:
+  #checkov:skip=CKV_GHA_7:Manual dispatch takes an environment/confirmation input by design; the workflow itself is not user-controlled beyond that.
+  workflow_dispatch: { inputs: { environment: { type: choice, required: true, options: [dev, staging, prod] }, confirmation: { description: "Type DESTROY-<ENV> (for example DESTROY-dev)", required: true, type: string } } }
 permissions: { contents: read, id-token: write }
 jobs:
   destroy:

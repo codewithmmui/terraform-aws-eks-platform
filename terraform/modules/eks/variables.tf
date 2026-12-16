@@ -25,11 +25,19 @@ variable "public_access_cidrs" {
 }
 variable "enabled_cluster_log_types" {
   type    = list(string)
-  default = ["api", "audit", "authenticator"]
+  default = ["api", "audit", "authenticator", "controllerManager", "scheduler"]
+  validation {
+    condition     = length(setsubtract(["api", "audit", "authenticator", "controllerManager", "scheduler"], var.enabled_cluster_log_types)) == 0
+    error_message = "All control plane log types must be enabled: api, audit, authenticator, controllerManager, scheduler."
+  }
 }
 variable "log_retention_days" {
   type    = number
-  default = 30
+  default = 365
+  validation {
+    condition     = var.log_retention_days >= 365
+    error_message = "Control plane logs must be retained for at least 365 days."
+  }
 }
 variable "kms_key_arn" {
   type    = string

@@ -1,7 +1,31 @@
+data "aws_caller_identity" "current" {}
+data "aws_partition" "current" {}
+data "aws_iam_policy_document" "cluster_kms" {
+  statement {
+    sid       = "EnableAccountAdministration"
+    actions   = ["kms:*"]
+    resources = ["arn:${data.aws_partition.current.partition}:kms:*:${data.aws_caller_identity.current.account_id}:key/*"]
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:root"]
+    }
+  }
+}
+resource "aws_kms_key" "cluster" {
+  count                   = var.kms_key_arn == null ? 1 : 0
+  description             = "EKS secrets and control plane log encryption for ${var.cluster_name}"
+  enable_key_rotation     = true
+  deletion_window_in_days = 7
+  policy                  = data.aws_iam_policy_document.cluster_kms.json
+  tags                    = var.tags
+}
+locals {
+  kms_key_arn = coalesce(var.kms_key_arn, one(aws_kms_key.cluster[*].arn))
+}
 resource "aws_cloudwatch_log_group" "cluster" {
   name              = "/aws/eks/${var.cluster_name}/cluster"
   retention_in_days = var.log_retention_days
-  kms_key_id        = var.kms_key_arn
+  kms_key_id        = local.kms_key_arn
   tags              = var.tags
 }
 resource "aws_eks_cluster" "this" {
@@ -19,14 +43,11 @@ resource "aws_eks_cluster" "this" {
     endpoint_public_access  = var.endpoint_public_access
     public_access_cidrs     = var.endpoint_public_access ? var.public_access_cidrs : null
   }
-  dynamic "encryption_config" {
-    for_each = var.kms_key_arn == null ? [] : [1]
-    content {
-      provider {
-        key_arn = var.kms_key_arn
-      }
-      resources = ["secrets"]
+  encryption_config {
+    provider {
+      key_arn = local.kms_key_arn
     }
+    resources = ["secrets"]
   }
   depends_on = [aws_cloudwatch_log_group.cluster]
   tags       = var.tags

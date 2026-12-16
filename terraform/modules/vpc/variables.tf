@@ -36,3 +36,15 @@ variable "tags" {
   type    = map(string)
   default = {}
 }
+variable "enable_flow_logs" {
+  type    = bool
+  default = true
+}
+variable "flow_log_retention_days" {
+  type    = number
+  default = 365
+  validation {
+    condition     = var.flow_log_retention_days >= 365
+    error_message = "VPC flow logs must be retained for at least 365 days."
+  }
+}

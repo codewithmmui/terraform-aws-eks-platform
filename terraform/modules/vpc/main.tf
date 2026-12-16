@@ -98,3 +98,90 @@ resource "aws_route_table_association" "private" {
   subnet_id      = aws_subnet.private[count.index].id
   route_table_id = aws_route_table.private[count.index].id
 }
+resource "aws_default_security_group" "this" {
+  vpc_id = aws_vpc.this.id
+  tags = merge(var.tags, {
+    Name = "${local.name}-default-sg"
+  })
+}
+data "aws_caller_identity" "current" {}
+data "aws_partition" "current" {}
+data "aws_region" "current" {}
+data "aws_iam_policy_document" "flow_kms" {
+  statement {
+    sid       = "EnableAccountAdministration"
+    actions   = ["kms:*"]
+    resources = ["arn:${data.aws_partition.current.partition}:kms:*:${data.aws_caller_identity.current.account_id}:key/*"]
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:root"]
+    }
+  }
+  statement {
+    sid       = "AllowVpcFlowLogsDelivery"
+    actions   = ["kms:GenerateDataKey*", "kms:Decrypt"]
+    resources = ["arn:${data.aws_partition.current.partition}:kms:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:key/*"]
+    principals {
+      type        = "Service"
+      identifiers = ["delivery.logs.amazonaws.com"]
+    }
+  }
+}
+resource "aws_kms_key" "flow" {
+  count                   = var.enable_flow_logs ? 1 : 0
+  description             = "VPC flow log encryption for ${local.name}"
+  enable_key_rotation     = true
+  deletion_window_in_days = 7
+  policy                  = data.aws_iam_policy_document.flow_kms.json
+  tags                    = var.tags
+}
+resource "aws_kms_alias" "flow" {
+  count         = var.enable_flow_logs ? 1 : 0
+  name          = "alias/${local.name}-vpc-flow-logs"
+  target_key_id = aws_kms_key.flow[0].key_id
+}
+resource "aws_cloudwatch_log_group" "flow" {
+  count             = var.enable_flow_logs ? 1 : 0
+  name              = "/aws/vpc/${local.name}/flow-logs"
+  retention_in_days = var.flow_log_retention_days
+  kms_key_id        = aws_kms_key.flow[0].arn
+  tags              = var.tags
+}
+data "aws_iam_policy_document" "flow_assume" {
+  count = var.enable_flow_logs ? 1 : 0
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["vpc-flow-logs.amazonaws.com"]
+    }
+  }
+}
+resource "aws_iam_role" "flow" {
+  count              = var.enable_flow_logs ? 1 : 0
+  name               = "${local.name}-vpc-flow-logs"
+  assume_role_policy = data.aws_iam_policy_document.flow_assume[0].json
+  tags               = var.tags
+}
+data "aws_iam_policy_document" "flow" {
+  count = var.enable_flow_logs ? 1 : 0
+  statement {
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents", "logs:DescribeLogGroups", "logs:DescribeLogStreams"]
+    resources = ["${aws_cloudwatch_log_group.flow[0].arn}:*"]
+  }
+}
+resource "aws_iam_role_policy" "flow" {
+  count  = var.enable_flow_logs ? 1 : 0
+  name   = "${local.name}-vpc-flow-logs"
+  role   = aws_iam_role.flow[0].id
+  policy = data.aws_iam_policy_document.flow[0].json
+}
+resource "aws_flow_log" "this" {
+  count                = var.enable_flow_logs ? 1 : 0
+  vpc_id               = aws_vpc.this.id
+  traffic_type         = "ALL"
+  log_destination_type = "cloud-watch-logs"
+  log_destination      = aws_cloudwatch_log_group.flow[0].arn
+  iam_role_arn         = aws_iam_role.flow[0].arn
+  tags                 = var.tags
+}

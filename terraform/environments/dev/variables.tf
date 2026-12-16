@@ -50,11 +50,15 @@ variable "public_access_cidrs" {
 }
 variable "enabled_cluster_log_types" {
   type    = list(string)
-  default = ["api", "audit", "authenticator"]
+  default = ["api", "audit", "authenticator", "controllerManager", "scheduler"]
 }
 variable "log_retention_days" {
   type    = number
-  default = 7
+  default = 365
+  validation {
+    condition     = var.log_retention_days >= 365
+    error_message = "Control plane logs must be retained for at least 365 days."
+  }
 }
 variable "admin_principal_arn" {
   type = string
