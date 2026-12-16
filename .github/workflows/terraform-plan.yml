@@ -30,7 +30,7 @@ jobs:
             echo ""
             echo "\`terraform validate\` and the config scanners still run on every PR."
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
         with: { terraform_version: "1.12.2" }
       - if: env.AWS_PLAN_ROLE_ARN != '' && env.TF_STATE_BUCKET != ''
         uses: aws-actions/configure-aws-credentials@v4
