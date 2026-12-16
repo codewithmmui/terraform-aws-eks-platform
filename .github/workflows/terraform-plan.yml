@@ -8,19 +8,45 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}-plan
+    env:
+      # A plan reads real state from S3 and assumes the plan role. Neither exists
+      # until the bootstrap stack is applied and the repository variables below are
+      # set, so report that instead of failing on empty inputs.
+      AWS_PLAN_ROLE_ARN: ${{ vars.AWS_PLAN_ROLE_ARN }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
     steps:
       - uses: actions/checkout@v4
+      - name: Report missing plan configuration
+        if: env.AWS_PLAN_ROLE_ARN == '' || env.TF_STATE_BUCKET == ''
+        run: |
+          echo "::warning::AWS_PLAN_ROLE_ARN and TF_STATE_BUCKET are not configured; skipping terraform plan."
+          {
+            echo "### terraform plan skipped"
+            echo ""
+            echo "This repository has no AWS plan role or state bucket configured, so there is"
+            echo "no state to plan against. Set the repository variables \`AWS_PLAN_ROLE_ARN\`,"
+            echo "\`TF_STATE_BUCKET\` and \`AWS_REGION\` (plus the \`TF_VARS_JSON\` secret) to enable it."
+            echo ""
+            echo "\`terraform validate\` and the config scanners still run on every PR."
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: hashicorp/setup-terraform@v3
         with: { terraform_version: "1.12.2" }
-      - uses: aws-actions/configure-aws-credentials@v4
+      - if: env.AWS_PLAN_ROLE_ARN != '' && env.TF_STATE_BUCKET != ''
+        uses: aws-actions/configure-aws-credentials@v4
         with: { role-to-assume: "${{ vars.AWS_PLAN_ROLE_ARN }}", aws-region: "${{ vars.AWS_REGION }}", role-session-name: gha-terraform-plan }
-      - run: terraform init -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="key=eks-platform/${{ inputs.environment }}/terraform.tfstate" -backend-config="region=${{ vars.AWS_REGION }}" -backend-config="use_lockfile=true" -backend-config="encrypt=true"
+      - if: env.AWS_PLAN_ROLE_ARN != '' && env.TF_STATE_BUCKET != ''
+        run: terraform init -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="key=eks-platform/${{ inputs.environment }}/terraform.tfstate" -backend-config="region=${{ vars.AWS_REGION }}" -backend-config="use_lockfile=true" -backend-config="encrypt=true"
         working-directory: terraform/environments/${{ inputs.environment }}
-      - run: printf '%s' '${{ secrets.TF_VARS_JSON }}' > terraform.auto.tfvars.json
+      - if: env.AWS_PLAN_ROLE_ARN != '' && env.TF_STATE_BUCKET != ''
+        run: printf '%s' '${{ secrets.TF_VARS_JSON }}' > terraform.auto.tfvars.json
         working-directory: terraform/environments/${{ inputs.environment }}
-      - run: terraform plan -input=false -no-color -out=tfplan
+      - if: env.AWS_PLAN_ROLE_ARN != '' && env.TF_STATE_BUCKET != ''
+        run: terraform plan -input=false -no-color -out=tfplan
         working-directory: terraform/environments/${{ inputs.environment }}
-      - run: terraform show -no-color tfplan > tfplan.txt
+      - if: env.AWS_PLAN_ROLE_ARN != '' && env.TF_STATE_BUCKET != ''
+        run: terraform show -no-color tfplan > tfplan.txt
         working-directory: terraform/environments/${{ inputs.environment }}
-      - uses: actions/upload-artifact@v4
+      - if: env.AWS_PLAN_ROLE_ARN != '' && env.TF_STATE_BUCKET != ''
+        uses: actions/upload-artifact@v4
         with: { name: "tfplan-${{ inputs.environment }}-${{ github.sha }}", path: "terraform/environments/${{ inputs.environment }}/tfplan*", retention-days: 5 }

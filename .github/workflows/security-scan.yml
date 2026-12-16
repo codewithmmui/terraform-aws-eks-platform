@@ -6,9 +6,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: aquasecurity/trivy-action@master
+      # Pinned: a floating branch would change the gate without a commit here.
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with: { scan-type: config, scan-ref: ., format: sarif, output: trivy.sarif, severity: "HIGH,CRITICAL" }
       - uses: github/codeql-action/upload-sarif@v3
         with: { sarif_file: trivy.sarif }
-      - uses: bridgecrewio/checkov-action@master
+      - uses: bridgecrewio/checkov-action@v12
         with: { directory: ., framework: terraform,kubernetes,github_actions }
