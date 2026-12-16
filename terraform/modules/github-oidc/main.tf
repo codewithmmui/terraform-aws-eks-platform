@@ -11,7 +11,13 @@ resource "aws_iam_openid_connect_provider" "github" {
 }
 locals {
   provider_arn = var.create_provider ? aws_iam_openid_connect_provider.github[0].arn : var.oidc_provider_arn
-  subject      = "repo:${var.github_org}/${var.github_repository}:*"
+  repo_subject = "repo:${var.github_org}/${var.github_repository}"
+  # Trust the deploy branch and pull requests only. A bare ":*" would also let
+  # any other branch, tag or fork ref assume the role.
+  subjects = [
+    "${local.repo_subject}:ref:refs/heads/${var.branch}",
+    "${local.repo_subject}:pull_request",
+  ]
 }
 data "aws_iam_policy_document" "trust" {
   statement {
@@ -28,7 +34,7 @@ data "aws_iam_policy_document" "trust" {
     condition {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = [local.subject]
+      values   = local.subjects
     }
   }
 }
