@@ -34,11 +34,44 @@ resource "aws_iam_role_policy_attachment" "ebs" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy"
 }
 data "aws_iam_policy_document" "alb" {
+  #checkov:skip=CKV_AWS_356:Describe/List APIs and iam:CreateServiceLinkedRole have no resource-level permissions, so those statements must use "*".
   statement {
-    actions   = ["ec2:Describe*", "elasticloadbalancing:Describe*", "elasticloadbalancing:CreateLoadBalancer", "elasticloadbalancing:CreateTargetGroup", "elasticloadbalancing:CreateListener", "elasticloadbalancing:ModifyLoadBalancerAttributes", "elasticloadbalancing:ModifyTargetGroup", "elasticloadbalancing:ModifyTargetGroupAttributes", "elasticloadbalancing:AddTags", "elasticloadbalancing:RegisterTargets", "elasticloadbalancing:DeregisterTargets", "elasticloadbalancing:DeleteListener", "elasticloadbalancing:DeleteTargetGroup", "elasticloadbalancing:DeleteLoadBalancer", "ec2:CreateSecurityGroup", "ec2:AuthorizeSecurityGroupIngress", "ec2:RevokeSecurityGroupIngress", "ec2:DeleteSecurityGroup", "ec2:CreateTags", "iam:CreateServiceLinkedRole", "cognito-idp:DescribeUserPoolClient", "acm:ListCertificates", "acm:DescribeCertificate", "waf-regional:GetWebACLForResource", "wafv2:GetWebACLForResource", "shield:GetSubscriptionState"]
+    sid       = "DescribeResources"
+    actions   = ["ec2:Describe*", "elasticloadbalancing:Describe*", "cognito-idp:DescribeUserPoolClient", "acm:ListCertificates", "acm:DescribeCertificate", "waf-regional:GetWebACLForResource", "wafv2:GetWebACLForResource", "shield:GetSubscriptionState"]
     resources = ["*"]
   }
+  statement {
+    sid     = "ManageLoadBalancerResources"
+    actions = ["elasticloadbalancing:CreateLoadBalancer", "elasticloadbalancing:CreateTargetGroup", "elasticloadbalancing:CreateListener", "elasticloadbalancing:ModifyLoadBalancerAttributes", "elasticloadbalancing:ModifyTargetGroup", "elasticloadbalancing:ModifyTargetGroupAttributes", "elasticloadbalancing:RegisterTargets", "elasticloadbalancing:DeregisterTargets", "elasticloadbalancing:DeleteListener", "elasticloadbalancing:DeleteTargetGroup", "elasticloadbalancing:DeleteLoadBalancer", "elasticloadbalancing:AddTags"]
+    resources = [
+      "arn:${data.aws_partition.current.partition}:elasticloadbalancing:${var.region}:${data.aws_caller_identity.current.account_id}:loadbalancer/app/*/*",
+      "arn:${data.aws_partition.current.partition}:elasticloadbalancing:${var.region}:${data.aws_caller_identity.current.account_id}:targetgroup/*/*",
+      "arn:${data.aws_partition.current.partition}:elasticloadbalancing:${var.region}:${data.aws_caller_identity.current.account_id}:listener/app/*/*/*",
+    ]
+  }
+  statement {
+    sid       = "ManageControllerSecurityGroups"
+    actions   = ["ec2:CreateSecurityGroup", "ec2:AuthorizeSecurityGroupIngress", "ec2:RevokeSecurityGroupIngress", "ec2:DeleteSecurityGroup"]
+    resources = ["arn:${data.aws_partition.current.partition}:ec2:${var.region}:${data.aws_caller_identity.current.account_id}:security-group/*"]
+  }
+  statement {
+    sid       = "TagControllerResources"
+    actions   = ["ec2:CreateTags"]
+    resources = ["arn:${data.aws_partition.current.partition}:ec2:${var.region}:${data.aws_caller_identity.current.account_id}:security-group/*", "arn:${data.aws_partition.current.partition}:ec2:${var.region}:${data.aws_caller_identity.current.account_id}:subnet/*"]
+  }
+  statement {
+    sid       = "CreateLoadBalancerServiceLinkedRole"
+    actions   = ["iam:CreateServiceLinkedRole"]
+    resources = ["*"]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:AWSServiceName"
+      values   = ["elasticloadbalancing.amazonaws.com"]
+    }
+  }
 }
+data "aws_partition" "current" {}
+data "aws_caller_identity" "current" {}
 resource "aws_iam_policy" "alb" {
   name   = "${var.cluster_name}-alb-controller"
   policy = data.aws_iam_policy_document.alb.json
@@ -64,6 +97,7 @@ resource "aws_iam_role_policy_attachment" "eso" {
   policy_arn = aws_iam_policy.eso.arn
 }
 data "aws_iam_policy_document" "dns" {
+  #checkov:skip=CKV_AWS_356:Route53 ListHostedZones/ListResourceRecordSets do not support resource-level permissions.
   statement {
     actions   = ["route53:ListHostedZones", "route53:ListResourceRecordSets"]
     resources = ["*"]

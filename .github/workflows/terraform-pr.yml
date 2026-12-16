@@ -23,6 +23,9 @@ jobs:
   plan:
     if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
     needs: validate
+    # Must grant what the called workflow requests, otherwise the run fails
+    # with "requesting 'id-token: write', but is only allowed 'id-token: none'".
+    permissions: { contents: read, id-token: write }
     uses: ./.github/workflows/terraform-plan.yml
     with: { environment: dev }
     secrets: inherit

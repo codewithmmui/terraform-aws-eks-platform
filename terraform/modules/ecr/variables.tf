@@ -17,3 +17,7 @@ variable "tags" {
   type    = map(string)
   default = {}
 }
+variable "kms_alias_name" {
+  type    = string
+  default = "ecr-encryption"
+}
